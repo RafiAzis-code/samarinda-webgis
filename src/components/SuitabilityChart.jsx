@@ -1,3 +1,4 @@
+import { memo, useMemo } from "react";
 import {
   BarChart,
   Bar,
@@ -15,30 +16,29 @@ const CLASS_INFO = {
   1: { order: 4, color: "#ff1744" },
 };
 
-export default function SuitabilityChart({
-  activeClasses,
-  statsData = [],
-}) {
-  const filteredData = statsData
-    .filter((item) => activeClasses.includes(item.kelas))
-    .map((item) => ({
-      ...item,
-      color: CLASS_INFO[item.kelas]?.color || "#999",
-      order: CLASS_INFO[item.kelas]?.order || 99,
-    }))
-    .sort((a, b) => a.order - b.order);
-
-  const visualData = filteredData.map((item) => ({
-    ...item,
-    displayValue: item.value < 500 ? 500 : item.value,
-  }));
+function SuitabilityChart({ activeClasses = [], statsData = [] }) {
+  const visualData = useMemo(() => {
+    return statsData
+      .filter((item) => activeClasses.includes(Number(item.kelas)))
+      .map((item) => ({
+        ...item,
+        value: Number(item.value || 0),
+        color: CLASS_INFO[item.kelas]?.color || "#999",
+        order: CLASS_INFO[item.kelas]?.order || 99,
+      }))
+      .sort((a, b) => a.order - b.order)
+      .map((item) => ({
+        ...item,
+        displayValue: item.value > 0 && item.value < 500 ? 500 : item.value,
+      }));
+  }, [activeClasses, statsData]);
 
   return (
-    <div className="bg-white/5 border border-white/10 rounded-3xl p-5">
-      <h2 className="text-lg font-semibold mb-4">Statistik Luas</h2>
+    <div className="rounded-3xl border border-white/10 bg-white/5 p-5 shadow-lg shadow-black/10">
+      <h2 className="mb-4 text-lg font-semibold">Statistik Luas</h2>
 
-      <div className="h-[260px]">
-        <ResponsiveContainer width="100%" height="100%">
+      <div className="h-[260px] min-h-[260px] w-full">
+        <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1}>
           <BarChart
             data={visualData}
             layout="vertical"
@@ -54,6 +54,7 @@ export default function SuitabilityChart({
             />
 
             <Tooltip
+              cursor={{ fill: "rgba(255,255,255,0.04)" }}
               formatter={(value, name, props) =>
                 `${Number(props.payload.value).toFixed(2)} ha`
               }
@@ -63,14 +64,12 @@ export default function SuitabilityChart({
                 borderRadius: "12px",
                 color: "#fff",
               }}
-              labelStyle={{
-                color: "#fff",
-              }}
+              labelStyle={{ color: "#fff" }}
             />
 
             <Bar dataKey="displayValue" radius={[0, 8, 8, 0]}>
               {visualData.map((entry) => (
-                <Cell key={entry.kelas} fill={entry.color} />
+                <Cell key={`${entry.kelas}-${entry.name}`} fill={entry.color} />
               ))}
             </Bar>
           </BarChart>
@@ -83,3 +82,5 @@ export default function SuitabilityChart({
     </div>
   );
 }
+
+export default memo(SuitabilityChart);

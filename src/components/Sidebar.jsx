@@ -25,6 +25,45 @@ const tabs = [
   { id: "filter", label: "Filter", icon: SlidersHorizontal },
 ];
 
+const ANALYSIS_PRESETS = {
+  Umum: {
+    suitability: 40,
+    road: 20,
+    hospital: 15,
+    puskesmas: 15,
+    education: 10,
+  },
+  Keluarga: {
+    suitability: 25,
+    road: 15,
+    hospital: 25,
+    puskesmas: 15,
+    education: 20,
+  },
+  Developer: {
+    suitability: 45,
+    road: 30,
+    hospital: 10,
+    puskesmas: 5,
+    education: 10,
+  },
+  Investor: {
+    suitability: 30,
+    road: 30,
+    hospital: 15,
+    puskesmas: 10,
+    education: 15,
+  },
+};
+
+const WEIGHT_ITEMS = [
+  { key: "suitability", label: "Kesesuaian Lahan" },
+  { key: "road", label: "Akses Jalan" },
+  { key: "hospital", label: "Rumah Sakit" },
+  { key: "puskesmas", label: "Puskesmas" },
+  { key: "education", label: "Pendidikan" },
+];
+
 const getAccessQuality = (distance) => {
   if (distance <= 1) return "Sangat Baik";
   if (distance <= 3) return "Baik";
@@ -62,6 +101,31 @@ const getScoreLabel = (score) => {
   if (score >= 60) return "⭐⭐⭐ Direkomendasikan";
   if (score >= 40) return "⭐⭐ Perlu Kajian";
   return "⭐ Kurang Direkomendasikan";
+};
+
+const getLanduseLabel = (area) => area?.landuseInfo?.remark || "Belum terdeteksi";
+
+const getLanduseScoreLabel = (score) => {
+  if (score === null || score === undefined) return "-";
+  return `${score}/5`;
+};
+
+const getDashboardSummary = (statsData = []) => {
+  const totalArea = statsData.reduce(
+    (sum, item) => sum + Number(item.value || 0),
+    0
+  );
+
+  const idealArea = statsData
+    .filter((item) => Number(item.kelas) === 3 || Number(item.kelas) === 4)
+    .reduce((sum, item) => sum + Number(item.value || 0), 0);
+
+  const idealPercent = totalArea > 0 ? (idealArea / totalArea) * 100 : 0;
+
+  return {
+    totalArea,
+    idealPercent,
+  };
 };
 
 const getRecommendationReasons = (area) => {
@@ -114,6 +178,12 @@ const getRecommendationReasons = (area) => {
     } else {
       warnings.push("Akses jalan relatif jauh");
     }
+  }
+
+  if (area.landuseInfo?.remark && area.landuseInfo.remark !== "-") {
+    positives.push(`Tutupan lahan teridentifikasi sebagai ${area.landuseInfo.remark}`);
+  } else {
+    warnings.push("Jenis tutupan lahan belum terdeteksi pada titik area ini");
   }
 
   return { positives, warnings };
@@ -171,6 +241,8 @@ export default function Sidebar({
   setSelectedTopArea,
   weights,
   setWeights,
+  analysisMode,
+  setAnalysisMode,
 }) {
   const [activeTab, setActiveTab] = useState("summary");
 
@@ -182,14 +254,59 @@ export default function Sidebar({
     }
   };
 
-  const totalWeight =
-    weights.suitability +
-    weights.hospital +
-    weights.puskesmas +
-    weights.education;
+  const totalWeight = WEIGHT_ITEMS.reduce(
+    (sum, item) => sum + Number(weights[item.key] || 0),
+    0
+  );
+
+  const applyPreset = (mode) => {
+    setAnalysisMode(mode);
+
+    if (ANALYSIS_PRESETS[mode]) {
+      setWeights(ANALYSIS_PRESETS[mode]);
+    }
+  };
+
+  const normalizeWeights = (changedKey, newValue) => {
+    const weightKeys = WEIGHT_ITEMS.map((item) => item.key);
+    const otherKeys = weightKeys.filter((key) => key !== changedKey);
+    const remaining = 100 - newValue;
+
+    const currentOtherTotal = otherKeys.reduce(
+      (sum, key) => sum + Number(weights[key] || 0),
+      0
+    );
+
+    const nextWeights = {
+      ...weights,
+      [changedKey]: newValue,
+    };
+
+    otherKeys.forEach((key) => {
+      nextWeights[key] =
+        currentOtherTotal > 0
+          ? Math.round((Number(weights[key] || 0) / currentOtherTotal) * remaining)
+          : Math.floor(remaining / otherKeys.length);
+    });
+
+    const total = weightKeys.reduce(
+      (sum, key) => sum + Number(nextWeights[key] || 0),
+      0
+    );
+
+    const diff = 100 - total;
+
+    if (diff !== 0 && otherKeys.length > 0) {
+      nextWeights[otherKeys[0]] += diff;
+    }
+
+    setWeights(nextWeights);
+    setAnalysisMode("Custom");
+  };
 
   const reasons = getRecommendationReasons(selectedArea);
   const summaryInsights = getSummaryInsights(statsData, topAreas);
+  const dashboardSummary = getDashboardSummary(statsData);
 
 const handleDownloadReport = async () => {
     if (!selectedArea) {
@@ -487,7 +604,7 @@ try {
     // KARTU 1: INFORMASI AREA
     // ==========================================
     checkPage(55);
-    const card1Height = 48;
+    const card1Height = 56;
     drawCard(y, card1Height, "INFORMASI AREA");
 
     let itemY = y + 16;
@@ -497,6 +614,8 @@ try {
     drawRowInfo("Kelas Lahan", selectedArea.Kelas, itemY);
     itemY += 7;
     drawRowInfo("Luas Wilayah", `${Number(selectedArea.Luas_ha || 0).toFixed(2)} ha`, itemY);
+    itemY += 7;
+    drawRowInfo("Tutupan Lahan", getLanduseLabel(selectedArea), itemY);
     itemY += 7;
     drawRowInfo("Rekomendasi", recBadge.label, itemY, true, recBadge.label);
     itemY += 7;
@@ -759,8 +878,16 @@ try {
         {activeTab === "summary" && (
           <>
             <div className="grid grid-cols-2 gap-4">
-              <StatsCard title="Total Luas" value="51.452 ha" />
-              <StatsCard title="Area Ideal" value="79.3%" />
+              <StatsCard
+                title="Total Luas"
+                value={`${dashboardSummary.totalArea.toLocaleString("id-ID", {
+                  maximumFractionDigits: 0,
+                })} ha`}
+              />
+              <StatsCard
+                title="Area Ideal"
+                value={`${dashboardSummary.idealPercent.toFixed(1)}%`}
+              />
             </div>
 
             <SuitabilityChart
@@ -796,7 +923,7 @@ try {
               <div className="flex flex-col gap-3">
                 {topAreas?.slice(0, 3).map((item, index) => (
                   <button
-                    key={index}
+                    key={item.fid ?? index}
                     onClick={() => setSelectedTopArea(item)}
                     className="w-full rounded-2xl bg-white/5 border border-white/10 p-4 text-left transition hover:border-emerald-400/60 hover:bg-emerald-400/10"
                   >
@@ -877,6 +1004,19 @@ try {
                       {Number(selectedArea.Luas_ha || 0).toFixed(2)} ha
                     </p>
                   </div>
+                </div>
+
+                <div className="rounded-2xl bg-emerald-400/10 border border-emerald-400/20 p-3">
+                  <p className="text-zinc-500 text-xs">Jenis Tutupan Lahan</p>
+                  <p className="text-base font-semibold text-emerald-300">
+                    {getLanduseLabel(selectedArea)}
+                  </p>
+                  {selectedArea.landuseInfo?.score !== null &&
+                    selectedArea.landuseInfo?.score !== undefined && (
+                      <p className="mt-1 text-xs text-zinc-400">
+                        Skor tutupan lahan: {getLanduseScoreLabel(selectedArea.landuseInfo.score)}
+                      </p>
+                    )}
                 </div>
 
                 <div>
@@ -1059,15 +1199,32 @@ try {
           <>
             <div className="bg-white/5 border border-white/10 rounded-3xl p-5">
               <h2 className="text-lg font-semibold mb-4 text-emerald-400">
+                Mode Analisis
+              </h2>
+
+              <select
+                value={analysisMode}
+                onChange={(e) => applyPreset(e.target.value)}
+                className="w-full rounded-2xl border border-white/10 bg-zinc-900 px-4 py-3 text-sm text-white outline-none"
+              >
+                <option value="Umum">Umum</option>
+                <option value="Keluarga">Keluarga</option>
+                <option value="Developer">Developer</option>
+                <option value="Investor">Investor</option>
+                <option value="Custom">Custom</option>
+              </select>
+
+              <p className="mt-3 text-xs leading-relaxed text-zinc-500">
+                Pilih preset sesuai kebutuhan. Jika slider diubah manual, mode akan berubah menjadi Custom.
+              </p>
+            </div>
+
+            <div className="bg-white/5 border border-white/10 rounded-3xl p-5">
+              <h2 className="text-lg font-semibold mb-4 text-emerald-400">
                 Preferensi Rekomendasi
               </h2>
 
-              {[
-                { key: "suitability", label: "Kesesuaian Lahan" },
-                { key: "hospital", label: "Rumah Sakit" },
-                { key: "puskesmas", label: "Puskesmas" },
-                { key: "education", label: "Pendidikan" },
-              ].map((item) => (
+              {WEIGHT_ITEMS.map((item) => (
                 <div key={item.key} className="mb-4">
                   <div className="flex justify-between text-sm mb-2">
                     <span>{item.label}</span>
@@ -1082,10 +1239,7 @@ try {
                     max="100"
                     value={weights[item.key]}
                     onChange={(e) =>
-                      setWeights({
-                        ...weights,
-                        [item.key]: Number(e.target.value),
-                      })
+                      normalizeWeights(item.key, Number(e.target.value))
                     }
                     className="w-full accent-emerald-400"
                   />
@@ -1093,19 +1247,13 @@ try {
               ))}
 
               <div className="mt-4 pt-4 border-t border-white/10">
-                <div
-                  className={`font-semibold ${
-                    totalWeight === 100 ? "text-emerald-400" : "text-red-400"
-                  }`}
-                >
+                <div className="font-semibold text-emerald-400">
                   Total Bobot: {totalWeight}%
                 </div>
 
-                {totalWeight !== 100 && (
-                  <p className="text-xs text-red-400 mt-1">
-                    Total bobot harus 100%
-                  </p>
-                )}
+                <p className="text-xs text-zinc-500 mt-1">
+                  Total bobot otomatis disesuaikan agar selalu 100%.
+                </p>
               </div>
             </div>
 

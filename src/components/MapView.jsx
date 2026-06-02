@@ -1,4 +1,3 @@
-// src/components/MapView.jsx
 
 import { useEffect, useRef, useState, useMemo, useCallback } from "react";
 import {
@@ -12,12 +11,27 @@ import {
 } from "react-leaflet";
 import { Layers, Maximize2, Home, ChevronDown } from "lucide-react";
 import L from "leaflet";
-
 import "leaflet/dist/leaflet.css";
 import "leaflet-control-geocoder/dist/Control.Geocoder.css";
 import "leaflet-control-geocoder";
 import "leaflet-minimap/dist/Control.MiniMap.min.css";
 import "leaflet-minimap";
+import * as turf from "@turf/turf";
+
+const LANDUSE_COLORS = {
+  "Permukiman dan Tempat Kegiatan": "#22c55e",
+  "Tanah Kosong/Gundul": "#eab308",
+  Rumput: "#84cc16",
+  "Semak Belukar": "#65a30d",
+  "Tegalan/Ladang": "#facc15",
+  "Tanaman Campuran": "#a3e635",
+  "Perkebunan/Kebun": "#d97706",
+  Sawah: "#fde047",
+};
+
+const getLanduseColor = (remark) => {
+  return LANDUSE_COLORS[remark] || "#9ca3af";
+};
 
 const COLOR_MAP = {
   4: "#00c853",
@@ -92,7 +106,8 @@ const calculateAreaScore = (
   weights
 ) => {
   const safeWeights = weights || {
-    suitability: 60,
+    suitability: 40,
+    road: 20,
     hospital: 15,
     puskesmas: 15,
     education: 10,
@@ -103,6 +118,7 @@ const calculateAreaScore = (
 
   const totalWeight =
     safeWeights.suitability +
+    safeWeights.road +
     safeWeights.hospital +
     safeWeights.puskesmas +
     safeWeights.education;
@@ -112,6 +128,7 @@ const calculateAreaScore = (
   const positiveScore =
     (
       kelasScore * safeWeights.suitability +
+      roadScore(roadDistance) * safeWeights.road +
       distanceScore(hospitalDistance) * safeWeights.hospital +
       distanceScore(puskesmasDistance) * safeWeights.puskesmas +
       distanceScore(educationDistance) * safeWeights.education
@@ -303,9 +320,11 @@ const LEGEND_ITEMS = [
 
 const LAYER_CONFIGS = [
   { id: "suit", label: "Kesesuaian Lahan", stateKey: "showSuitability" },
+  { id: "landuse", label: "Tutupan Lahan", stateKey: "showLanduse" },
   { id: "hosp", label: "Rumah Sakit", stateKey: "showHospitals" },
   { id: "pusk", label: "Puskesmas", stateKey: "showPuskesmas" },
   { id: "educ", label: "Pendidikan", stateKey: "showEducation" },
+
 ];
 
 function SearchControl() {
@@ -479,6 +498,29 @@ function MapInstanceCapture({ onReady }) {
   return null;
 }
 
+const findLanduseAtPoint = (center, landuseData) => {
+  if (!center || !landuseData?.features?.length) return null;
+
+  const clickedPoint = turf.point([center.lng, center.lat]);
+
+  for (const feature of landuseData.features) {
+    try {
+      if (turf.booleanPointInPolygon(clickedPoint, feature)) {
+        return {
+          remark: feature.properties?.REMARK || "-",
+          fcode: feature.properties?.FCODE || "-",
+          score: feature.properties?.landuse_score ?? null,
+        };
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  return null;
+};
+
+
 export default function MapView({
   activeClasses = [1, 2, 3, 4],
   selectedArea,
@@ -494,6 +536,7 @@ export default function MapView({
   const [educationData, setEducationData] = useState(null);
   const [riverData, setRiverData] = useState(null);
   const [roadData, setRoadData] = useState(null);
+ const [landuseData, setLanduseData] = useState(null);
   const [loading, setLoading] = useState(true);
 
   const [basemap, setBasemap] = useState("osm");
@@ -502,6 +545,7 @@ export default function MapView({
   const [showHospitals, setShowHospitals] = useState(true);
   const [showPuskesmas, setShowPuskesmas] = useState(true);
   const [showEducation, setShowEducation] = useState(true);
+  const [showLanduse, setShowLanduse] = useState(false);
   const [isLayerPanelOpen, setIsLayerPanelOpen] = useState(true);
   const [mapZoom, setMapZoom] = useState(11);
   const [pdfMode, setPdfMode] = useState(false);
@@ -528,27 +572,30 @@ export default function MapView({
   useEffect(() => {
     let alive = true;
 
-    Promise.all([
-      fetch("/data/final_samarinda_suitability.geojson").then((r) =>
-        r.json()
-      ),
-      fetch("/data/hospitals_samarinda.geojson")
-        .then((r) => r.json())
-        .catch(() => null),
-      fetch("/data/puskesmas_samarinda.geojson")
-        .then((r) => r.json())
-        .catch(() => null),
-      fetch("/data/education_facilities.geojson")
-        .then((r) => r.json())
-        .catch(() => null),
-      fetch("/data/Sungai_Samarinda.geojson")
-        .then((r) => r.json())
-        .catch(() => null),
-      fetch("/data/Jalan_Samarinda.geojson")
-        .then((r) => r.json())
-        .catch(() => null),
-    ])
-      .then(([suitability, hospitals, puskesmas, education, rivers, roads]) => {
+Promise.all([
+  fetch("/data/final_samarinda_suitability.geojson").then((r) =>
+    r.json()
+  ),
+  fetch("/data/hospitals_samarinda.geojson")
+    .then((r) => r.json())
+    .catch(() => null),
+  fetch("/data/puskesmas_samarinda.geojson")
+    .then((r) => r.json())
+    .catch(() => null),
+  fetch("/data/education_facilities.geojson")
+    .then((r) => r.json())
+    .catch(() => null),
+  fetch("/data/Sungai_Samarinda.geojson")
+    .then((r) => r.json())
+    .catch(() => null),
+  fetch("/data/Jalan_Samarinda.geojson")
+    .then((r) => r.json())
+    .catch(() => null),
+  fetch("/data/landuse_Samarinda.geojson")
+    .then((r) => r.json())
+    .catch(() => null),
+])
+      .then(([suitability, hospitals, puskesmas, education, rivers, roads, landuse]) => {
         if (!alive) return;
 
         if (suitability) setGeoData(suitability);
@@ -557,6 +604,8 @@ export default function MapView({
         if (education) setEducationData(education);
         if (rivers) setRiverData(rivers);
         if (roads) setRoadData(roads);
+        if (landuse) setLanduseData(landuse);
+
 
         setLoading(false);
       })
@@ -639,6 +688,7 @@ export default function MapView({
 
 const riverDistance = findNearestRiverDistance(center, riverData);
 const roadDistance = findNearestRoadDistance(center, roadData);
+const landuseInfo = findLanduseAtPoint(center, landuseData);
 
 const score = calculateAreaScore(
   feature.properties?.Kelas,
@@ -666,6 +716,7 @@ const score = calculateAreaScore(
           },
           riverDistance,
           roadDistance,
+          landuseInfo,
         };
       });
 
@@ -682,6 +733,7 @@ const score = calculateAreaScore(
   educationData,
   riverData,
   roadData,
+  landuseData,
   weights,
   setTopAreas,
 ]);
@@ -783,6 +835,7 @@ const score = calculateAreaScore(
       recommendationScore: selectedTopArea.score,
       riverDistance: selectedTopArea.riverDistance,
       roadDistance: selectedTopArea.roadDistance,
+      landuseInfo: selectedTopArea.landuseInfo,
     });
   }, [selectedTopArea, geoData, setSelectedArea]);
 
@@ -940,6 +993,7 @@ const featureStyle = useCallback(
 
 const riverDistance = findNearestRiverDistance(center, riverData);
 const roadDistance = findNearestRoadDistance(center, roadData);
+const landuseInfo = findLanduseAtPoint(center, landuseData);
 
 const score = calculateAreaScore(
   feature.properties?.Kelas,
@@ -963,6 +1017,7 @@ const score = calculateAreaScore(
               recommendationScore: score,
               riverDistance,
               roadDistance,
+              landuseInfo,
             });
 
             layer.openPopup(e.latlng);
@@ -1017,6 +1072,7 @@ const score = calculateAreaScore(
   educationData,
   riverData,
   roadData,
+  landuseData,
   setSelectedArea,
   weights,
 ]
@@ -1038,19 +1094,21 @@ const score = calculateAreaScore(
     });
   }, []);
 
-  const layerSetters = {
-    showSuitability: setShowSuitability,
-    showHospitals: setShowHospitals,
-    showPuskesmas: setShowPuskesmas,
-    showEducation: setShowEducation,
-  };
+const layerSetters = {
+  showSuitability: setShowSuitability,
+  showLanduse: setShowLanduse,
+  showHospitals: setShowHospitals,
+  showPuskesmas: setShowPuskesmas,
+  showEducation: setShowEducation,
+};
 
-  const layerValues = {
-    showSuitability,
-    showHospitals,
-    showPuskesmas,
-    showEducation,
-  };
+const layerValues = {
+  showSuitability,
+  showLanduse,
+  showHospitals,
+  showPuskesmas,
+  showEducation,
+};
 
   return (
     <div ref={containerRef} className="relative h-full w-full bg-zinc-950">
@@ -1203,14 +1261,24 @@ const score = calculateAreaScore(
             ref={geoJsonRef}
             key={`geojson-${
   activeClasses.join("-")
-}-${selectedTopArea?.fid || "none"}-${
-  weights.puskesmas
-}`}
+}-${selectedTopArea?.fid || "none"}-${weights.suitability}-${weights.road}-${weights.hospital}-${weights.puskesmas}-${weights.education}`}
             data={filteredData}
             style={featureStyle}
             onEachFeature={onEachFeature}
           />
         )}
+
+        {showLanduse && !pdfMode && landuseData && (
+  <GeoJSON
+    data={landuseData}
+    style={(feature) => ({
+      fillColor: getLanduseColor(feature.properties?.REMARK),
+      color: "#ffffff",
+      weight: 0.4,
+      fillOpacity: 0.45,
+    })}
+  />
+)}
 
         {showHospitals &&
           !pdfMode &&
