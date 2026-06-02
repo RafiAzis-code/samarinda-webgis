@@ -1,0 +1,120 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #09090b;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #3f3f46;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #52525b;
+}
+
+/* SEARCH BAR */
+
+.leaflet-control-geocoder {
+  background: rgba(24, 24, 27, 0.92) !important;
+  border: 1px solid rgba(255,255,255,0.1) !important;
+  border-radius: 16px !important;
+  overflow: hidden;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+}
+
+.leaflet-control-geocoder-form input {
+  background: transparent !important;
+  color: white !important;
+  border: none !important;
+  outline: none !important;
+  width: 260px !important;
+  height: 44px !important;
+  padding: 0 14px !important;
+  font-size: 14px !important;
+}
+
+.leaflet-control-geocoder-form input::placeholder {
+  color: rgba(255,255,255,0.5) !important;
+}
+
+.leaflet-control-geocoder-icon {
+  filter: invert(1);
+}
+
+.leaflet-control-geocoder-alternatives {
+  background: #18181b !important;
+  color: white !important;
+  border-top: 1px solid rgba(255,255,255,0.1);
+}
+
+.leaflet-control-geocoder-alternatives li {
+  color: white !important;
+}
+
+.leaflet-control-geocoder-alternatives li:hover {
+  background: rgba(255,255,255,0.08) !important;
+}
+
+/* SEARCH RESULT DROPDOWN */
+.leaflet-control-geocoder-alternatives {
+  background: #18181b !important;
+  border-radius: 0 0 14px 14px !important;
+  overflow: hidden !important;
+}
+
+.leaflet-control-geocoder-alternatives a {
+  color: #f4f4f5 !important;
+  background: #18181b !important;
+}
+
+.leaflet-control-geocoder-alternatives a:hover {
+  color: #ffffff !important;
+  background: #27272a !important;
+}
+
+.leaflet-control-geocoder-alternatives li {
+  border-bottom: 1px solid rgba(255,255,255,0.12) !important;
+}
+
+.leaflet-control-geocoder-alternatives li:last-child {
+  border-bottom: none !important;
+}
+
+body.pdf-capture-mode #map-only,
+body.pdf-capture-mode #map-only * {
+  color: rgb(17, 24, 39) !important;
+  border-color: rgb(229, 231, 235) !important;
+  box-shadow: none !important;
+}
+
+body.pdf-capture-mode #map-only .leaflet-container,
+body.pdf-capture-mode #map-only .leaflet-pane,
+body.pdf-capture-mode #map-only .leaflet-map-pane,
+body.pdf-capture-mode #map-only .leaflet-tile-pane,
+body.pdf-capture-mode #map-only .leaflet-overlay-pane,
+body.pdf-capture-mode #map-only .leaflet-marker-pane,
+body.pdf-capture-mode #map-only .leaflet-popup-pane {
+  background: rgb(255, 255, 255) !important;
+}
+
+body.pdf-capture-mode #map-only .leaflet-control-container,
+body.pdf-capture-mode #map-only .leaflet-control,
+body.pdf-capture-mode #map-only .leaflet-popup,
+body.pdf-capture-mode #map-only .leaflet-popup-pane,
+body.pdf-capture-mode #map-only .leaflet-tooltip-pane {
+  display: none !important;
+}
