@@ -453,13 +453,5 @@ agar model kesesuaian menjadi lebih realistis dan mudah dipertanggungjawabkan se
 
 # Pengembang
 
-Sulthan Rafi Azis
-
-Teknik Informatika
-
-Peminatan Kecerdasan Buatan
-
-WebGIS Rekomendasi Pemukiman Kota Samarinda
-
-2026
+KELOMPOK WEBGIS
 
